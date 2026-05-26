@@ -6,14 +6,13 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 public record SyncStatusPacket(
         Map<UUID, RpStatus> statuses,
         Map<UUID, Boolean> playerVisibility,
-        boolean serverVisibility
+        boolean serverVisibility,
+        Set<UUID> opPlayers
 ) implements CustomPacketPayload {
 
     public static final Type<SyncStatusPacket> TYPE =
@@ -42,6 +41,11 @@ public record SyncStatusPacket(
         }
         // Write server visibility
         buf.writeBoolean(packet.serverVisibility);
+        // Write op players
+        buf.writeInt(packet.opPlayers().size());
+        for (UUID uuid : packet.opPlayers()) {
+            buf.writeUUID(uuid);
+        }
     }
 
     private static SyncStatusPacket decode(FriendlyByteBuf buf) {
@@ -62,6 +66,12 @@ public record SyncStatusPacket(
         }
 
         boolean serverVis = buf.readBoolean();
-        return new SyncStatusPacket(statuses, visibility, serverVis);
+
+        int opCount = buf.readInt();
+        Set<UUID> opPlayers = new HashSet<>();
+        for (int i = 0; i < opCount; i++) {
+            opPlayers.add(buf.readUUID());
+        }
+        return new SyncStatusPacket(statuses, visibility, serverVis, opPlayers);
     }
 }

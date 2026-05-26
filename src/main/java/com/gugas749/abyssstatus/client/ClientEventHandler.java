@@ -25,6 +25,8 @@ public class ClientEventHandler {
 
         UUID localUUID = localPlayer.getUUID();
 
+        boolean localIsOp = ClientStatusHandler.isOp(localUUID);
+
         if (!ClientStatusHandler.shouldShowTags(localUUID)) {
             event.setCanRender(TriState.FALSE);
             return;
@@ -33,7 +35,12 @@ public class ClientEventHandler {
         UUID targetUUID = player.getUUID();
         RpStatus status = ClientStatusHandler.getStatus(targetUUID);
 
-        event.setContent(status.getTagComponent());
+        // OPs see [TAG] PlayerName, regular players see [TAG] only
+        if (localIsOp) {
+            event.setContent(status.buildNameTag(player.getGameProfile().getName()));
+        } else {
+            event.setContent(status.getTagComponent());
+        }
 
         event.setCanRender(TriState.TRUE);
     }

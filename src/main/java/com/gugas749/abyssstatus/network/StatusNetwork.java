@@ -10,9 +10,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 public class StatusNetwork {
 
@@ -49,10 +47,18 @@ public class StatusNetwork {
             visibility.put(uuid, StatusManager.getPlayerVisibility(uuid));
         }
 
+        Set<UUID> opPlayers = new HashSet<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (server.getPlayerList().isOp(p.getGameProfile())) {
+                opPlayers.add(p.getUUID());
+            }
+        }
+
         SyncStatusPacket packet = new SyncStatusPacket(
                 statuses,
                 visibility,
-                StatusManager.isServerVisibilityEnabled()
+                StatusManager.isServerVisibilityEnabled(),
+                opPlayers
         );
 
         PacketDistributor.sendToPlayer(player, packet);
@@ -71,10 +77,18 @@ public class StatusNetwork {
             visibility.put(uuid, StatusManager.getPlayerVisibility(uuid));
         }
 
+        Set<UUID> opPlayers = new HashSet<>();
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (server.getPlayerList().isOp(p.getGameProfile())) {
+                opPlayers.add(p.getUUID());
+            }
+        }
+
         SyncStatusPacket packet = new SyncStatusPacket(
                 statuses,
                 visibility,
-                StatusManager.isServerVisibilityEnabled()
+                StatusManager.isServerVisibilityEnabled(),
+                opPlayers
         );
 
         PacketDistributor.sendToAllPlayers(packet);

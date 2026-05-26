@@ -3,19 +3,14 @@ package com.gugas749.abyssstatus.client;
 import com.gugas749.abyssstatus.data.RpStatus;
 import com.gugas749.abyssstatus.network.SyncStatusPacket;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
-/**
- * Client-side store of all players' statuses.
- * Used by the nametag renderer to decide what (if anything) to show.
- */
 public class ClientStatusHandler {
 
     private static final Map<UUID, RpStatus> clientStatuses = new HashMap<>();
     private static final Map<UUID, Boolean> clientPlayerVisibility = new HashMap<>();
     private static boolean serverVisibility = true;
+    private static final Set<UUID> opPlayers = new HashSet<>();
 
     public static void handleSync(SyncStatusPacket packet) {
         clientStatuses.clear();
@@ -25,6 +20,9 @@ public class ClientStatusHandler {
         clientPlayerVisibility.putAll(packet.playerVisibility());
 
         serverVisibility = packet.serverVisibility();
+
+        opPlayers.clear();
+        opPlayers.addAll(packet.opPlayers());
     }
 
     public static RpStatus getStatus(UUID uuid) {
@@ -35,11 +33,19 @@ public class ClientStatusHandler {
      * Whether the LOCAL player wants to see tags AND the server allows it.
      */
     public static boolean shouldShowTags(UUID localPlayerUUID) {
+        boolean isOp = opPlayers.contains(localPlayerUUID);
+        if (isOp) {
+            return clientPlayerVisibility.getOrDefault(localPlayerUUID, true);
+        }
         if (!serverVisibility) return false;
         return clientPlayerVisibility.getOrDefault(localPlayerUUID, true);
     }
 
     public static boolean isServerVisibilityEnabled() {
         return serverVisibility;
+    }
+
+    public static boolean isOp(UUID uuid) {
+        return opPlayers.contains(uuid);
     }
 }

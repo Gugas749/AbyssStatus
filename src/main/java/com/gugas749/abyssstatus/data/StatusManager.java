@@ -71,9 +71,12 @@ public class StatusManager {
 
     /**
      * Whether a given player should actually see tags.
-     * Server visibility overrides individual preference.
      */
-    public static boolean shouldPlayerSeeTags(UUID uuid) {
+    public static boolean shouldPlayerSeeTags(UUID uuid, boolean isOp) {
+        if (isOp) {
+            // OP: own visibility preference always wins, ignores server toggle
+            return getPlayerVisibility(uuid);
+        }
         if (!serverVisibilityEnabled) return false;
         return getPlayerVisibility(uuid);
     }
