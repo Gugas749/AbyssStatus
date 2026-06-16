@@ -13,14 +13,9 @@ import java.util.UUID;
 
 public class StatusManager {
 
-    // Player UUID -> their RP status
     private static final Map<UUID, RpStatus> playerStatuses = new HashMap<>();
-
-    // Player UUID -> whether THEY want to see tags (client preference, stored server-side)
-    private static final Map<UUID, Boolean> playerVisibility = new HashMap<>();
-
-    // Server-wide visibility flag (OP controlled)
-    private static boolean serverVisibilityEnabled = true;
+    private static final Map<UUID, RpStatus> previousStatuses = new HashMap<>();
+    private static final Map<UUID, Boolean> opNametagVisible = new HashMap<>();
 
     private static File dataFile;
 
@@ -37,48 +32,29 @@ public class StatusManager {
         save();
     }
 
-    // -------------------------
-    // Player visibility
-    // -------------------------
-
-    public static boolean getPlayerVisibility(UUID uuid) {
-        return playerVisibility.getOrDefault(uuid, true);
-    }
-
-    public static void togglePlayerVisibility(UUID uuid) {
-        boolean current = getPlayerVisibility(uuid);
-        playerVisibility.put(uuid, !current);
-        save();
-    }
-
-    public static void setPlayerVisibility(UUID uuid, boolean visible) {
-        playerVisibility.put(uuid, visible);
-        save();
-    }
-
-    // -------------------------
-    // Server-wide visibility
-    // -------------------------
-
-    public static boolean isServerVisibilityEnabled() {
-        return serverVisibilityEnabled;
-    }
-
-    public static void setServerVisibility(boolean enabled) {
-        serverVisibilityEnabled = enabled;
-        save();
-    }
-
-    /**
-     * Whether a given player should actually see tags.
-     */
-    public static boolean shouldPlayerSeeTags(UUID uuid, boolean isOp) {
-        if (isOp) {
-            // OP: own visibility preference always wins, ignores server toggle
-            return getPlayerVisibility(uuid);
+    public static void setStatusWithPrevious(UUID uuid, RpStatus newStatus) {
+        if (getStatus(uuid) != RpStatus.AFK) {
+            previousStatuses.put(uuid, getStatus(uuid));
         }
-        if (!serverVisibilityEnabled) return false;
-        return getPlayerVisibility(uuid);
+        playerStatuses.put(uuid, newStatus);
+        save();
+    }
+
+    public static RpStatus getPreviousStatus(UUID uuid) {
+        return previousStatuses.getOrDefault(uuid, RpStatus.ON_RP);
+    }
+
+    // -------------------------
+    // OP nametag visibility
+    // -------------------------
+
+    public static boolean getOpNametagVisible(UUID uuid) {
+        return opNametagVisible.getOrDefault(uuid, false); // off by default
+    }
+
+    public static void toggleOpNametagVisible(UUID uuid) {
+        opNametagVisible.put(uuid, !getOpNametagVisible(uuid));
+        save();
     }
 
     // -------------------------
@@ -97,22 +73,23 @@ public class StatusManager {
         if (dataFile == null) return;
         CompoundTag root = new CompoundTag();
 
-        // Save statuses
         CompoundTag statuses = new CompoundTag();
         for (Map.Entry<UUID, RpStatus> entry : playerStatuses.entrySet()) {
             statuses.putString(entry.getKey().toString(), entry.getValue().name());
         }
         root.put("statuses", statuses);
 
-        // Save player visibility
-        CompoundTag visibility = new CompoundTag();
-        for (Map.Entry<UUID, Boolean> entry : playerVisibility.entrySet()) {
-            visibility.putBoolean(entry.getKey().toString(), entry.getValue());
+        CompoundTag previous = new CompoundTag();
+        for (Map.Entry<UUID, RpStatus> entry : previousStatuses.entrySet()) {
+            previous.putString(entry.getKey().toString(), entry.getValue().name());
         }
-        root.put("visibility", visibility);
+        root.put("previousStatuses", previous);
 
-        // Save server visibility
-        root.putBoolean("serverVisibility", serverVisibilityEnabled);
+        CompoundTag nametags = new CompoundTag();
+        for (Map.Entry<UUID, Boolean> entry : opNametagVisible.entrySet()) {
+            nametags.putBoolean(entry.getKey().toString(), entry.getValue());
+        }
+        root.put("opNametags", nametags);
 
         try {
             NbtIo.writeCompressed(root, dataFile.toPath());
@@ -131,26 +108,29 @@ public class StatusManager {
                 CompoundTag statuses = root.getCompound("statuses");
                 for (String key : statuses.getAllKeys()) {
                     try {
-                        UUID uuid = UUID.fromString(key);
-                        RpStatus status = RpStatus.valueOf(statuses.getString(key));
-                        playerStatuses.put(uuid, status);
+                        playerStatuses.put(UUID.fromString(key), RpStatus.valueOf(statuses.getString(key)));
                     } catch (Exception ignored) {}
                 }
             }
 
-            playerVisibility.clear();
-            if (root.contains("visibility")) {
-                CompoundTag visibility = root.getCompound("visibility");
-                for (String key : visibility.getAllKeys()) {
+            previousStatuses.clear();
+            if (root.contains("previousStatuses")) {
+                CompoundTag previous = root.getCompound("previousStatuses");
+                for (String key : previous.getAllKeys()) {
                     try {
-                        UUID uuid = UUID.fromString(key);
-                        playerVisibility.put(uuid, visibility.getBoolean(key));
+                        previousStatuses.put(UUID.fromString(key), RpStatus.valueOf(previous.getString(key)));
                     } catch (Exception ignored) {}
                 }
             }
 
-            if (root.contains("serverVisibility")) {
-                serverVisibilityEnabled = root.getBoolean("serverVisibility");
+            opNametagVisible.clear();
+            if (root.contains("opNametags")) {
+                CompoundTag nametags = root.getCompound("opNametags");
+                for (String key : nametags.getAllKeys()) {
+                    try {
+                        opNametagVisible.put(UUID.fromString(key), nametags.getBoolean(key));
+                    } catch (Exception ignored) {}
+                }
             }
 
         } catch (IOException e) {

@@ -3,106 +3,78 @@ package com.gugas749.abyssstatus.event;
 import com.gugas749.abyssstatus.data.RpStatus;
 import com.gugas749.abyssstatus.data.StatusManager;
 import com.gugas749.abyssstatus.network.StatusNetwork;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 public class PlayerEventHandler {
 
-    private static int tickCounter = 0;
-    private static final int SYNC_INTERVAL = 40; // sync every 2 seconds
+    // AFK detection
+    private static final Map<UUID, Vec3> lastPositions = new HashMap<>();
+    private static final Map<UUID, Long> stillSinceTick = new HashMap<>();
+    private static final long AFK_TICKS = 20L * 60 * 5; // 5 minutes
+
+    @SubscribeEvent
+    public void onTabListName(PlayerEvent.TabListNameFormat event) {
+        if (!(event.getEntity() instanceof ServerPlayer player)) return;
+        RpStatus status = StatusManager.getStatus(player.getUUID());
+        event.setDisplayName(status.buildNameTag(player.getGameProfile().getName()));
+    }
 
     @SubscribeEvent
     public void onPlayerJoin(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-
-        // Ensure player has a default status
-        RpStatus current = StatusManager.getStatus(player.getUUID());
-
-        // Update this player's nametag
-        updateNameTag(player);
-
-        // Sync all statuses to the newly joined player
-        syncAllStatusesToPlayer(player);
+        // Ensure default status exists
+        StatusManager.getStatus(player.getUUID());
+        // Refresh tab list for everyone so the new player's tag shows
+        StatusNetwork.refreshAllTabListNames(player.getServer());
+        // Sync OP/nametag state to this player's client
+        StatusNetwork.syncToPlayer(player);
     }
 
     @SubscribeEvent
     public void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        // Persist is handled automatically via StatusManager.save() on each change
+        UUID uuid = player.getUUID();
+        lastPositions.remove(uuid);
+        stillSinceTick.remove(uuid);
     }
 
     @SubscribeEvent
     public void onServerTick(ServerTickEvent.Post event) {
-        tickCounter++;
-        if (tickCounter >= SYNC_INTERVAL) {
-            tickCounter = 0;
-            // Periodically sync status data to all clients
-            if (event.getServer() != null) {
-                for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
-                    syncAllStatusesToPlayer(player);
+        if (event.getServer() == null) return;
+        long currentTick = event.getServer().getTickCount();
+
+        for (ServerPlayer player : event.getServer().getPlayerList().getPlayers()) {
+            UUID uuid = player.getUUID();
+            Vec3 currentPos = player.position();
+            Vec3 lastPos = lastPositions.get(uuid);
+
+            if (lastPos != null && currentPos.distanceToSqr(lastPos) < 0.0001) {
+                // Player hasn't moved
+                stillSinceTick.putIfAbsent(uuid, currentTick);
+                long stillFor = currentTick - stillSinceTick.get(uuid);
+
+                if (stillFor >= AFK_TICKS && StatusManager.getStatus(uuid) != RpStatus.AFK) {
+                    StatusManager.setStatusWithPrevious(uuid, RpStatus.AFK);
+                    StatusNetwork.refreshAllTabListNames(event.getServer());
+                }
+            } else {
+                // Player moved
+                lastPositions.put(uuid, currentPos);
+                stillSinceTick.put(uuid, currentTick);
+
+                if (StatusManager.getStatus(uuid) == RpStatus.AFK) {
+                    StatusManager.setStatus(uuid, StatusManager.getPreviousStatus(uuid));
+                    StatusNetwork.refreshAllTabListNames(event.getServer());
                 }
             }
         }
-    }
-
-    /**
-     * Updates the display name (nametag) of the given player for ALL observers.
-     */
-    public static void updateNameTag(ServerPlayer player) {
-        broadcastStatusUpdate(player, StatusManager.getStatus(player.getUUID()));
-    }
-
-    /**
-     * Uses scoreboard teams to inject the colored prefix into the player nametag.
-     * Each status maps to its own team so the prefix color works correctly.
-     */
-    private static void updateTeamForPlayer(ServerPlayer player, RpStatus status) {
-        var scoreboard = player.getServer().getScoreboard();
-        String teamName = "abs_" + status.name().toLowerCase();
-
-        // Ensure the team exists
-        var team = scoreboard.getPlayerTeam(teamName);
-        if (team == null) {
-            team = scoreboard.addPlayerTeam(teamName);
-            team.setColor(status.getColor());
-            team.setPlayerPrefix(
-                Component.literal("[" + status.getDisplayName() + "] ").withStyle(status.getColor())
-            );
-        }
-
-        // Remove player from any existing AbyssStatus team
-        var currentTeam = scoreboard.getPlayersTeam(player.getScoreboardName());
-        if (currentTeam != null && currentTeam.getName().startsWith("abs_")) {
-            scoreboard.removePlayerFromTeam(player.getScoreboardName(), currentTeam);
-        }
-
-        // Add to new team
-        scoreboard.addPlayerToTeam(player.getScoreboardName(), team);
-    }
-
-    /**
-     * Refreshes all nametags for a specific viewer (used when they toggle visibility).
-     */
-    public static void refreshAllNameTagsForPlayer(ServerPlayer viewer) {
-        // Send a full sync to this player so client-side rendering updates
-        syncAllStatusesToPlayer(viewer);
-    }
-
-    /**
-     * Sends all current statuses + visibility settings to a specific player.
-     */
-    private static void syncAllStatusesToPlayer(ServerPlayer player) {
-        StatusNetwork.sendSyncToPlayer(player);
-    }
-
-    /**
-     * Broadcasts a single player's status update to all online players.
-     */
-    private static void broadcastStatusUpdate(ServerPlayer changed, RpStatus status) {
-        if (changed.getServer() == null) return;
-        StatusNetwork.broadcastStatusUpdate(changed.getServer(), changed, status);
     }
 }

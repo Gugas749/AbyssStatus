@@ -26,15 +26,12 @@ public enum RpStatus {
         return color;
     }
 
-    /**
-     * Returns the colored [TAG] prefix component.
-     */
     public MutableComponent getTagComponent() {
         return Component.literal("[" + displayName + "]").withStyle(color);
     }
 
     /**
-     * Builds the full nametag: [TAG] PlayerName
+     * Builds [TAG] PlayerName — used in tab list.
      */
     public MutableComponent buildNameTag(String playerName) {
         return getTagComponent()

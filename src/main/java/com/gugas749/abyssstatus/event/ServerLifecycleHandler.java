@@ -1,12 +1,11 @@
 package com.gugas749.abyssstatus.event;
 
+import com.gugas749.abyssstatus.Abyssstatus;
 import com.gugas749.abyssstatus.data.StatusManager;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.server.ServerStartingEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-
-import com.gugas749.abyssstatus.Abyssstatus;
 
 @EventBusSubscriber(modid = Abyssstatus.MODID)
 public class ServerLifecycleHandler {

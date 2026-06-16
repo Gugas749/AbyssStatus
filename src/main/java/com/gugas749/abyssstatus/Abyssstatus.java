@@ -1,5 +1,6 @@
 package com.gugas749.abyssstatus;
 
+import com.gugas749.abyssstatus.command.NametagCommand;
 import com.gugas749.abyssstatus.command.StatusCommand;
 import com.gugas749.abyssstatus.event.PlayerEventHandler;
 import com.gugas749.abyssstatus.network.StatusNetwork;
@@ -32,5 +33,6 @@ public class Abyssstatus {
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
         StatusCommand.register(event.getDispatcher());
+        NametagCommand.register(event.getDispatcher());
     }
 }
